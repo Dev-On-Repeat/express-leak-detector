@@ -4,3 +4,5 @@ demo.js
 package-lock.json
 .gitignore
 .npmignore
+.github/
+docs/
