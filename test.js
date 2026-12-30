@@ -2,6 +2,9 @@ const express = require('express');
 const http = require('http');
 const { initLeakDetector } = require('./index');
 
+const expressVersion = require('express/package.json').version;
+const isExpress4 = expressVersion.startsWith('4.');
+
 // Keep track of detected leaks in our tests
 const detectedLeaks = [];
 
@@ -40,6 +43,13 @@ function hangingMiddleware(req, res, next) {
 app.get('/api/leaked-middleware', dummyMiddleware, hangingMiddleware, (req, res) => {
   res.send({ status: 'never reached' });
 });
+
+// 3b. Middleware given to a router as an array
+const arrayRouter = express.Router();
+arrayRouter.use([dummyMiddleware, function hangingInArray(req, res, next) {
+  // Hangs!
+}]);
+app.use('/api/array', arrayRouter);
 
 // 4. Excluded route (which hangs, but should be ignored)
 app.get('/api/excluded', (req, res) => {
@@ -89,7 +99,7 @@ app.use((err, req, res, next) => {
 // Start server on dynamic port
 const server = app.listen(0, () => {
   const port = server.address().port;
-  console.log(`Test server running on port ${port}`);
+  console.log(`Test server running on port ${port} (Express ${expressVersion}, Node ${process.version})`);
 
   runTests(port);
 });
@@ -137,15 +147,22 @@ async function runTests(port) {
     await sleep(250);
     assertEqual(detectedLeaks.length, 1, 'Hanging middleware did not register a leak');
     assertEqual(detectedLeaks[0].activeTrace.name, 'hangingMiddleware', 'Incorrect hanging middleware name');
+    // Express 4 runs two built-in middlewares before ours, Express 5 has none.
+    const builtIn = isExpress4 ? ['query', 'expressInit'] : [];
     const breadcrumbs = detectedLeaks[0].breadcrumbs;
-    assertEqual(breadcrumbs.length, 4, 'Should have exactly four breadcrumbs');
-    assertEqual(breadcrumbs[0].name, 'query', 'First breadcrumb should be query');
-    assertEqual(breadcrumbs[1].name, 'expressInit', 'Second breadcrumb should be expressInit');
-    assertEqual(breadcrumbs[2].name, 'dummyMiddleware', 'Third breadcrumb should be dummyMiddleware');
-    assertEqual(breadcrumbs[2].status, 'next_called', 'Third breadcrumb status should be next_called');
-    assertEqual(breadcrumbs[3].name, 'hangingMiddleware', 'Fourth breadcrumb should be hangingMiddleware');
-    assertEqual(breadcrumbs[3].status, 'hung', 'Fourth breadcrumb status should be hung');
+    assertEqual(breadcrumbs.map(b => b.name).join(), [...builtIn, 'dummyMiddleware', 'hangingMiddleware'].join(), 'Incorrect breadcrumbs');
+    assertEqual(breadcrumbs[breadcrumbs.length - 2].status, 'next_called', 'dummyMiddleware status should be next_called');
+    assertEqual(breadcrumbs[breadcrumbs.length - 1].status, 'hung', 'hangingMiddleware status should be hung');
     console.log('✅ Hanging middleware route passed');
+
+    // Test 3b: Middleware given to a router as an array
+    detectedLeaks.length = 0;
+    console.log('Testing hanging middleware in an array...');
+    request('/api/array');
+    await sleep(250);
+    assertEqual(detectedLeaks.length, 1, 'Hanging middleware in an array did not register a leak');
+    assertEqual(detectedLeaks[0].activeTrace && detectedLeaks[0].activeTrace.name, 'hangingInArray', 'Middleware in an array was not named');
+    console.log('✅ Hanging middleware in an array passed');
 
     // Test 4: Excluded route
     detectedLeaks.length = 0;

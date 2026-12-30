@@ -2,6 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/express-leak-detector?color=cb3837&style=flat-square)](https://www.npmjs.com/package/express-leak-detector)
 [![GitHub Packages](https://img.shields.io/badge/GitHub%20Packages-@dev--on--repeat/express--leak--detector-blue?logo=github&style=flat-square)](https://github.com/Dev-On-Repeat/express-leak-detector/packages)
+[![Tests](https://img.shields.io/github/actions/workflow/status/Dev-On-Repeat/express-leak-detector/test.yml?branch=main&label=tests&style=flat-square)](https://github.com/Dev-On-Repeat/express-leak-detector/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 
 Stop letting forgotten next() or res.send() calls hang your server. This lightweight Express.js utility detects zombie requests in real-time. It maps your middleware execution paths and prints a clean, color-coded breadcrumb trace that pinpoints the exact filename, line, and column of the leak.
@@ -24,6 +25,7 @@ While typical APM tools (Datadog, New Relic) can report that a route is slow or 
 -  **Zero-Config Streaming Safety**: Automatically overrides response stream methods (`res.write` and `res.writeHead`) to prevent false positives for Server-Sent Events (SSE) and streamed responses.
 -  **Event Loop Safe**: Uses `unref` on active timeout timers so they do not block Node's process exit or test suites.
 -  **Custom Reporters**: Exposes an `onLeak` callback to redirect warning payloads to your APM tool (e.g. Sentry, Slack alerts, Datadog).
+-  **Express 4 and 5**: Every change is tested against both, on Node.js 18 and newer.
 -  **Comprehensive Coverage**: Hooks into `router.use`, `router.param`, and all HTTP verb routes (like `router.get`, `router.post`, etc.).
 
 ---
@@ -86,16 +88,18 @@ Request Method: GET
 Request URL:    /api/users
 Threshold:      5000ms
 Hanging At:     <anonymous>
-File Path:      C:\Users\ypran\Desktop\Backend\server.js:18:5
+File Path:      /app/server.js:17:5
 Active For:     5005ms+
 
 Execution Breadcrumbs:
-   ✓ query (C:\Users\ypran\Desktop\Backend\server.js:8:5) -> next() (12ms)
-   ✓ expressInit (C:\Users\ypran\Desktop\Backend\server.js:8:5) -> next() (2ms)
-   ✓ <anonymous> (C:\Users\ypran\Desktop\Backend\server.js:12:3) -> next() (1ms)
-   ⚠ <anonymous> (C:\Users\ypran\Desktop\Backend\server.js:17:5) -> HUNG (5005ms+)
+   ✓ query (/app/server.js:12:5) -> next() (12ms)
+   ✓ expressInit (/app/server.js:12:5) -> next() (2ms)
+   ✓ <anonymous> (/app/server.js:12:5) -> next() (1ms)
+   ⚠ <anonymous> (/app/server.js:17:5) -> HUNG (5005ms+)
 ================================================================
 ```
+
+`query` and `expressInit` are built into Express 4. On Express 5 the list starts with your own middleware.
 
 ---
 
