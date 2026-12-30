@@ -9,6 +9,19 @@ Stop letting forgotten next() or res.send() calls hang your server. This lightwe
 
 A robust, developer-friendly diagnostic tool for Express.js that detects **zombie requests** (hanging requests caused by forgotten `res.send()` or `next()` calls). It tracks execution paths and outputs a clean, color-coded **execution breadcrumb trace** pointing to the exact filename, line, and column of the hanging middleware.
 
+<img src="https://raw.githubusercontent.com/Dev-On-Repeat/express-leak-detector/main/docs/report.png" width="640" alt="A report in the terminal. GET /zombie has been hanging for 2003 ms at brokenMiddleware, demo.js line 37. Before it, requestLogger and authMock called next().">
+
+This is the real output of the demo in this repository. To see it yourself:
+
+```bash
+git clone https://github.com/Dev-On-Repeat/express-leak-detector
+cd express-leak-detector
+npm install
+node demo.js
+```
+
+Then open http://localhost:3000/zombie and wait two seconds.
+
 ---
 
 ## The Invisible Pain Point
@@ -172,6 +185,24 @@ The `leakInfo` object has the following format:
 
 ---
 
+##  What It Costs
+
+In an almost empty test app with 7 handlers per request, about a fifth fewer requests per second were served with the detector on. The cost is a small, fixed amount for every middleware, so it matters less the more your handlers do. To leave it out of production:
+
+```javascript
+if (process.env.NODE_ENV !== 'production') {
+  initLeakDetector();
+}
+```
+
+---
+
+##  How Is This Different From a Timeout?
+
+A timeout middleware such as `connect-timeout` answers a request that takes too long with an error. It does not tell you which middleware never called `next()`. This package does, and it only reports: it never ends a request itself, so you can use both.
+
+---
+
 ##  How It Works Under the Hood
 
 1. **Monkey Patching**:
@@ -183,6 +214,12 @@ The `leakInfo` object has the following format:
    - If the request is completed (`finish` or `close` event on response), the timer is cleared.
    - If a streaming response starts writing (`writeHead` or `write`), the timer is automatically canceled to avoid false alarms.
    - If the timer ticks past the threshold, the leak reporter triggers with the recorded history.
+
+##  Changes
+
+See [CHANGELOG.md](https://github.com/Dev-On-Repeat/express-leak-detector/blob/main/CHANGELOG.md).
+
+---
 
 ##  License
 

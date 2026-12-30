@@ -1,6 +1,6 @@
 {
   "name": "express-leak-detector",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "A zombie request finder for Express. Detects hanging requests and logs a detailed middleware execution breadcrumb trace.",
   "main": "index.js",
   "types": "index.d.ts",
@@ -17,14 +17,18 @@
   },
   "keywords": [
     "express",
+    "express5",
+    "nodejs",
     "leak",
     "detector",
     "zombie",
     "request",
+    "hanging-request",
     "timeout",
     "middleware",
     "apm",
-    "debug"
+    "debug",
+    "debugging"
   ],
   "author": "Dev-On-Repeat",
   "license": "MIT",
