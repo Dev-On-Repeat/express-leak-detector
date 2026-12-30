@@ -90,6 +90,29 @@ app.get('/api/error-trigger', (req, res, next) => {
   next(new Error('test-error'));
 });
 
+// 8. next() called after the response was sent
+app.get('/api/late-next', (req, res, next) => {
+  res.send({ status: 'ok' });
+  setTimeout(next, 50);
+});
+
+// 9. Slow route whose client gives up before it answers
+app.get('/api/slow', (req, res, next) => setTimeout(next, 100), (req, res) => {
+  res.send({ status: 'done' });
+});
+
+// 10. Server-sent events: one middleware opens the stream, the handler only listens
+app.get('/api/events', (req, res, next) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream' });
+  next();
+}, (req, res) => {
+  // Would write whenever there is news
+});
+
+// 11. Ten middlewares that take no time, then one that hangs
+const instant = (req, res, next) => next();
+app.get('/api/instant', Array(10).fill(instant), hangingMiddleware);
+
 // Hanging error handler
 app.use((err, req, res, next) => {
   // We handle the error but forget to respond or next
@@ -205,6 +228,53 @@ async function runTests(port) {
     assertEqual(detectedLeaks.length, 1, 'Hanging error handler did not register a leak');
     assertEqual(detectedLeaks[0].activeTrace.name, '<anonymous>', 'Incorrect hanging error handler name');
     console.log('✅ Hanging error handler passed');
+
+    // Test 8: next() after the response
+    detectedLeaks.length = 0;
+    console.log('Testing next() after the response was sent...');
+    await request('/api/late-next');
+    await sleep(300);
+    assertEqual(detectedLeaks.length, 0, 'An answered request was reported as a leak');
+    console.log('✅ next() after the response passed');
+
+    // Test 9: The client goes away
+    console.log('Testing a client that disconnects...');
+    const leaving = http.get(`http://localhost:${port}/api/slow`).on('error', () => {});
+    await sleep(40);
+    leaving.destroy();
+    await sleep(350);
+    assertEqual(detectedLeaks.length, 0, 'A request whose client left was reported as a leak');
+    console.log('✅ Disconnected client passed');
+
+    // Test 10: Server-sent events opened by a middleware
+    console.log('Testing server-sent events...');
+    const events = http.get(`http://localhost:${port}/api/events`).on('error', () => {});
+    await sleep(300);
+    events.destroy();
+    assertEqual(detectedLeaks.length, 0, 'An open event stream was reported as a leak');
+    console.log('✅ Server-sent events passed');
+
+    // Test 11: Middlewares that take no time are not blamed for the whole wait
+    detectedLeaks.length = 0;
+    console.log('Testing reported durations...');
+    request('/api/instant');
+    await sleep(250);
+    const finished = detectedLeaks[0].breadcrumbs.filter(b => b.status === 'next_called');
+    assertEqual(finished.filter(b => b.duration >= 150).length, 0, 'A finished middleware was given the time of the hanging one');
+    console.log('✅ Reported durations passed');
+
+    // Test 12: Stack traces are for registering handlers, not for serving requests
+    console.log('Testing the cost of a request...');
+    const captureStackTrace = Error.captureStackTrace;
+    let captured = 0;
+    Error.captureStackTrace = (target, below) => {
+      if (below && below.name === 'getCallerInfo') captured++;
+      return captureStackTrace(target, below);
+    };
+    await request('/api/normal');
+    Error.captureStackTrace = captureStackTrace;
+    assertEqual(captured, 0, 'Serving a request captured stack traces');
+    console.log('✅ Cost of a request passed');
 
     console.log('\n🎉 ALL TESTS PASSED SUCCESSFULLY! 🎉\n');
     process.exit(0);
